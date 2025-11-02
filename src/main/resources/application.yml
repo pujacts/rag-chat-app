@@ -1,0 +1,48 @@
+spring:
+  application:
+    name: rag-chat-app
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:postgres}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:admin123}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      connection-init-sql: SET TIME ZONE 'UTC'
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+    show-sql: ${SHOW_SQL:true}
+
+app:
+  security:
+    api-key: ${API_KEY:default-secret-key-change-in-production}
+    rate-limit:
+      requests-per-minute: ${RATE_LIMIT_PER_MINUTE:60}
+
+  openai:
+    api-key: ${OPENAI_API_KEY:}
+    model: ${OPENAI_MODEL:gpt-3.5-turbo}
+    temperature: ${OPENAI_TEMPERATURE:0.7}
+    max-tokens: ${OPENAI_MAX_TOKENS:1000}
+
+  vector:
+    dimension: ${VECTOR_DIMENSION:1536}
+    similarity-threshold: ${SIMILARITY_THRESHOLD:0.7}
+
+server:
+  port: ${SERVER_PORT:9090}
+
+logging:
+  level:
+    com.example.ragchat: ${LOG_LEVEL:INFO}
+
+
+ratelimit:
+  capacity: 5          # max tokens
+  refill-duration: 1m  # time window

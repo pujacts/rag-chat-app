@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: rag-chat-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres123
+      POSTGRES_DB: chat_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - rag-chat-network
+
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: rag-chat-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin123
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+    networks:
+      - rag-chat-network
+
+  app:
+    build: ..
+    container_name: rag-chat-app
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - API_KEY=your-secure-api-key-here
+      - OPENAI_API_KEY=5avzlXR_bH7XZtNamVXxRLdA9Z2c7R5c8LyB9guegrqe7r8qtGUhiuh8782
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/chat_db
+    depends_on:
+      - postgres
+    networks:
+      - rag-chat-network
+
+volumes:
+  postgres_data:
+
+networks:
+  rag-chat-network:
+    driver: bridge

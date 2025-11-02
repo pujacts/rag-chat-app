@@ -1,0 +1,101 @@
+version: '3.8'
+
+services:
+  # PostgreSQL with pgvector
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: rag-chat-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres123
+      POSTGRES_DB: chat_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/01-init.sql
+    networks:
+      - rag-chat-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d chat_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Database management
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: rag-chat-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin123
+    ports:
+      - "5050:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - rag-chat-network
+
+  # Spring Boot Backend
+  backend:
+    build:
+      context: ./rap-chat-app-service
+      dockerfile: rap-chat-app-service/Dockerfile
+    container_name: rag-chat-backend
+    ports:
+      - "9090:9090"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=chat_db
+      - DB_USERNAME=postgres
+      - DB_PASSWORD=postgres123
+      - API_KEY=your-secure-api-key-here-change-in-production
+      - OPENAI_API_KEY=5avzlXR_bH7XZtNamVXxRLdA9Z2c7R5c8LyB9guegrqe7r8qtGUhiuh8782
+      - RATE_LIMIT_PER_MINUTE=60
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - rag-chat-network
+    volumes:
+      - ./backend/.env:/app/.env:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Streamlit Frontend
+  frontend:
+    build:
+      context: ./rap-chat-app-portal
+      dockerfile: Dockerfile
+    container_name: rag-chat-frontend
+    ports:
+      - "8501:8501"
+    environment:
+      - API_BASE_URL=http://backend:8080
+      - API_KEY=your-secure-api-key-here-change-in-production
+      - DEFAULT_USER_ID=user123
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - rag-chat-network
+    volumes:
+      - ./frontend/.env:/app/.env:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  postgres_data:
+
+networks:
+  rag-chat-network:
+    driver: bridge
