@@ -5,8 +5,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import rag.chat.app.dto.ChatDto;
-import rag.chat.app.dto.MessageDto;
+import rag.chat.app.dto.ChatRequest;
+import rag.chat.app.dto.ChatResponse;
+import rag.chat.app.dto.MessageCreateRequest;
 import rag.chat.app.entity.ChatMessage;
 import rag.chat.app.service.ChatService;
 import rag.chat.app.service.RAGService;
@@ -17,18 +18,25 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/sessions/{sessionId}/chat")
-@RequiredArgsConstructor
 public class ChatController {
 
     private final ChatService chatService;
     private final RAGService ragService;
    // private final Bucket bucket;
 
+    public ChatController(ChatService chatService,
+                          RAGService ragService
+                         /* Bucket bucket*/) {
+        this.chatService = chatService;
+        this.ragService = ragService;
+       // this.bucket = bucket;
+    }
+
     @PostMapping
-    public ResponseEntity<ChatDto.Response> chat(
+    public ResponseEntity<ChatResponse> chat(
             @PathVariable UUID sessionId,
             @RequestParam String userId,
-            @RequestBody ChatDto.Request request,
+            @RequestBody ChatRequest request,
             HttpServletRequest httpRequest) {
 
 /*        if (!tryConsumeToken()) {
@@ -37,16 +45,17 @@ public class ChatController {
 
         try {
             // Save user message
-            MessageDto.CreateRequest userMessage = new MessageDto.CreateRequest();
+            MessageCreateRequest userMessage = new MessageCreateRequest();
             userMessage.setSender(ChatMessage.SenderType.USER);
             userMessage.setContent(request.getMessage());
             userMessage.setContextMetadata(request.getContext());
 
             chatService.addMessage(sessionId, userId, userMessage);
 
-            ChatDto.Response response = new ChatDto.Response();
-            response.setUserMessage(request.getMessage());
-            response.setSessionId(sessionId.toString());
+            ChatResponse response = ChatResponse.builder()
+                    .userMessage(request.getMessage())
+                    .sessionId(sessionId.toString())
+                    .build();
 
             // Check if we should use RAG
             if (request.getUseRag() && chatService.sessionHasDocuments(sessionId)) {
@@ -58,7 +67,7 @@ public class ChatController {
                 response.setSources((List<Map<String, Object>>) ragResult.get("sources"));
 
                 // Save AI response with sources
-                MessageDto.CreateRequest aiMessage = new MessageDto.CreateRequest();
+                MessageCreateRequest aiMessage = new MessageCreateRequest();
                 aiMessage.setSender(ChatMessage.SenderType.ASSISTANT);
                 aiMessage.setContent(response.getAiResponse());
                 aiMessage.setContextMetadata(Map.of(
@@ -74,7 +83,7 @@ public class ChatController {
                 // For now, return a placeholder response
                 response.setAiResponse("This is a placeholder response. RAG is not enabled or no documents available.");
 
-                MessageDto.CreateRequest aiMessage = new MessageDto.CreateRequest();
+                MessageCreateRequest aiMessage = new MessageCreateRequest();
                 aiMessage.setSender(ChatMessage.SenderType.ASSISTANT);
                 aiMessage.setContent(response.getAiResponse());
                 aiMessage.setContextMetadata(Map.of("type", "chat"));

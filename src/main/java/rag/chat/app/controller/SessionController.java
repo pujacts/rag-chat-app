@@ -7,7 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import rag.chat.app.dto.SessionDto;
+import rag.chat.app.dto.*;
 import rag.chat.app.entity.ChatSession;
 import rag.chat.app.service.ChatService;
 
@@ -17,15 +17,20 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/v1/sessions")
-@RequiredArgsConstructor
 public class SessionController {
 
     private final ChatService chatService;
     private final Bucket bucket;
 
+    public SessionController(ChatService chatService,
+                             Bucket bucket) {
+        this.chatService = chatService;
+        this.bucket = bucket;
+    }
+
     @PostMapping
     public ResponseEntity<SessionDto> createSession(
-            @RequestBody SessionDto.CreateRequest request,
+            @RequestBody SessionCreateRequest request,
             HttpServletRequest httpRequest) {
 
         if (!tryConsumeToken()) {
@@ -33,6 +38,38 @@ public class SessionController {
         }
 
         ChatSession session = chatService.createSession(request);
+        return ResponseEntity.ok(convertToDto(session));
+    }
+
+    @PostMapping("/start")
+    public ResponseEntity<SessionDto> startSessionAndMessage(
+            @RequestParam String userId,
+            @RequestBody StartChatRequest request,
+            HttpServletRequest httpRequest) {
+
+        if (!tryConsumeToken()) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
+        }
+
+        // create session
+        SessionCreateRequest createReq = SessionCreateRequest.builder()
+                .userId(userId)
+                .title(request.getTitle())
+                .build();
+
+        ChatSession session = chatService.createSession(createReq);
+
+        // optionally add the initial user message
+        if (request.getInitialMessage() != null && !request.getInitialMessage().isBlank()) {
+            MessageCreateRequest msgReq = MessageCreateRequest.builder()
+                    .sender(ChatMessage.SenderType.USER)
+                    .content(request.getInitialMessage())
+                    .contextMetadata(request.getContext())
+                    .build();
+
+            chatService.addMessage(session.getId(), userId, msgReq);
+        }
+
         return ResponseEntity.ok(convertToDto(session));
     }
 
@@ -71,7 +108,7 @@ public class SessionController {
     public ResponseEntity<SessionDto> updateSession(
             @PathVariable UUID sessionId,
             @RequestParam String userId,
-            @RequestBody SessionDto.UpdateRequest request,
+            @RequestBody SessionUpdateRequest request,
             HttpServletRequest httpRequest) {
 
         if (!tryConsumeToken()) {

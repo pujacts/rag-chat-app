@@ -7,8 +7,12 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import rag.chat.app.dto.MessageCreateRequest;
 import rag.chat.app.dto.MessageDto;
+import rag.chat.app.dto.MessagePaginatedResponse;
+import rag.chat.app.dto.SessionCreateRequest;
 import rag.chat.app.dto.SessionDto;
+import rag.chat.app.dto.SessionUpdateRequest;
 import rag.chat.app.entity.ChatMessage;
 import rag.chat.app.entity.ChatSession;
 import rag.chat.app.repository.ChatMessageRepository;
@@ -29,7 +33,7 @@ public class ChatService {
     private final ChatMessageRepository messageRepository;
     private final DocumentRepository documentRepository;
 
-    public ChatSession createSession(SessionDto.CreateRequest request) {
+    public ChatSession createSession(SessionCreateRequest request) {
         ChatSession session = new ChatSession();
         session.setUserId(request.getUserId());
         session.setTitle(request.getTitle());
@@ -50,7 +54,7 @@ public class ChatService {
                 .orElseThrow(() -> new RuntimeException("Session not found"));
     }
 
-    public ChatSession updateSession(UUID sessionId, String userId, SessionDto.UpdateRequest request) {
+    public ChatSession updateSession(UUID sessionId, String userId, SessionUpdateRequest request) {
         ChatSession session = getSession(sessionId, userId);
         if (request.getTitle() != null) {
             session.setTitle(request.getTitle());
@@ -74,22 +78,29 @@ public class ChatService {
         log.info("Deleted session: {}", sessionId);
     }
 
-    public ChatMessage addMessage(UUID sessionId, String userId, MessageDto.CreateRequest request) {
+    public ChatMessage addMessage(UUID sessionId, String userId, MessageCreateRequest request) {
         ChatSession session = getSession(sessionId, userId);
 
         ChatMessage message = new ChatMessage();
-        message.setSession(session);
         message.setSender(request.getSender());
         message.setContent(request.getContent());
         message.setContextMetadata(request.getContextMetadata());
 
+        // Associate message with session so session.messages is kept in sync
+        session.addMessage(message);
+
+        // Save message
         ChatMessage savedMessage = messageRepository.save(message);
-        log.info("Added message to session: {}", sessionId);
+
+        // Persist session to update its 'updatedAt' timestamp and keep relationship consistent
+        sessionRepository.save(session);
+
+        log.info("Added message to session: {} (message id={})", sessionId, savedMessage.getId());
         return savedMessage;
     }
 
     @Transactional(readOnly = true)
-    public MessageDto.PaginatedResponse getMessages(UUID sessionId, String userId, int skip, int limit) {
+    public MessagePaginatedResponse getMessages(UUID sessionId, String userId, int skip, int limit) {
         // Verify session belongs to user
         getSession(sessionId, userId);
 
@@ -100,7 +111,7 @@ public class ChatService {
                 .map(this::convertToDto)
                 .collect(Collectors.toList());
 
-        MessageDto.PaginatedResponse response = new MessageDto.PaginatedResponse();
+        MessagePaginatedResponse response = new MessagePaginatedResponse();
         response.setMessages(messages);
         response.setTotal(messagePage.getTotalElements());
         response.setSkip(skip);
